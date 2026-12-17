@@ -412,6 +412,7 @@ var HEADLINES = {
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var q; try { q = new URLSearchParams(window.location.search); } catch (e) { q = null; }
+  var NS = 'su_' + CONFIG.PAGE + '_';   // per-page keys: pages on the same domain never share leads or campaign data
   var LS = {
     get: function (k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
     set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -442,34 +443,34 @@ var HEADLINES = {
   var UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
   var now = Date.now();
   var visitorId = LS.get('su_vid'); if (!visitorId) { visitorId = uuid(); LS.set('su_vid', visitorId); }
-  var sess = SS.get('su_sess'), lastSeen = LS.get('su_last') || 0;
-  var visitNo = LS.get('su_vno') || 0;
+  var sess = SS.get(NS + 'sess'), lastSeen = LS.get(NS + 'last') || 0;
+  var visitNo = LS.get(NS + 'vno') || 0;
   if (!sess || now - lastSeen > 30 * 60 * 1000) {          // new visit after 30 minutes without activity
-    visitNo += 1; LS.set('su_vno', visitNo);
-    sess = { id: uuid() }; SS.set('su_sess', sess);
+    visitNo += 1; LS.set(NS + 'vno', visitNo);
+    sess = { id: uuid() }; SS.set(NS + 'sess', sess);
   }
-  function touch() { LS.set('su_last', Date.now()); }
+  function touch() { LS.set(NS + 'last', Date.now()); }
   touch();
   // UTM from the URL (kept for the visit); never customer data in a URL
-  var utm = SS.get('su_utm') || {};
+  var utm = SS.get(NS + 'utm') || {};
   if (q && UTM_KEYS.some(function (k) { return q.get(k); })) {
     utm = {}; UTM_KEYS.forEach(function (k) { if (q.get(k)) utm[k] = q.get(k).slice(0, 200); });
-    SS.set('su_utm', utm);
+    SS.set(NS + 'utm', utm);
   }
   // external referrer
-  var ref = SS.get('su_ref');
+  var ref = SS.get(NS + 'ref');
   try {
-    if (!ref && document.referrer && new URL(document.referrer).host !== location.host) { ref = document.referrer.slice(0, 500); SS.set('su_ref', ref); }
+    if (!ref && document.referrer && new URL(document.referrer).host !== location.host) { ref = document.referrer.slice(0, 500); SS.set(NS + 'ref', ref); }
   } catch (e) {}
   // click id
-  var clickId = LS.get('su_click');
-  ['fbclid', 'gclid', 'ttclid', 'ScCid'].forEach(function (k) { if (q && q.get(k)) { clickId = k + ':' + q.get(k).slice(0, 400); LS.set('su_click', clickId); } });
+  var clickId = LS.get(NS + 'click');
+  ['fbclid', 'gclid', 'ttclid', 'ScCid'].forEach(function (k) { if (q && q.get(k)) { clickId = k + ':' + q.get(k).slice(0, 400); LS.set(NS + 'click', clickId); } });
   // first source, saved once only
-  var first = LS.get('su_first');
+  var first = LS.get(NS + 'first');
   if (!first) {
     var refHost = ''; try { refHost = ref ? new URL(ref).hostname : ''; } catch (e) {}
     first = { source: utm.utm_source || refHost || 'direct', campaign: utm.utm_campaign || '' };
-    LS.set('su_first', first);
+    LS.set(NS + 'first', first);
   }
   var isBot = !!navigator.webdriver;
   function ctx() {
@@ -556,7 +557,7 @@ var HEADLINES = {
     if (a) {
       var href = a.getAttribute('href') || '';
       if (href === '#lead-form') track('cta_click', sectionOf(a));
-      else if (href.indexOf('https://wa.me/') === 0) track('whatsapp_click', sectionOf(a), LS.get('su_last_lead') ? { lead_id: LS.get('su_last_lead') } : null);
+      else if (href.indexOf('https://wa.me/') === 0) track('whatsapp_click', sectionOf(a), LS.get(NS + 'last_lead') ? { lead_id: LS.get(NS + 'last_lead') } : null);
       else if (a.closest('footer')) track('footer_link_click', a.textContent.trim().slice(0, 60));
     }
     // rage click: 3 clicks within 1 s in the same spot
@@ -609,9 +610,9 @@ var HEADLINES = {
   });
   // Lead event: fired ONCE, only after a successful submit (never on button click).
   function trackLead(leadId) {
-    var sent = LS.get('su_tracked') || [];
+    var sent = LS.get(NS + 'tracked') || [];
     if (sent.indexOf(leadId) !== -1) return;
-    sent.push(leadId); LS.set('su_tracked', sent.slice(-20));
+    sent.push(leadId); LS.set(NS + 'tracked', sent.slice(-20));
     try { if (window.fbq) window.fbq('track', 'Lead', {}, { eventID: leadId }); } catch (e) {}          // Meta Pixel (eventID = lead_id)
     try { if (window.snaptr) window.snaptr('track', 'SIGN_UP', { client_dedup_id: leadId }); } catch (e) {} // Snap Pixel
     try { if (window.gtag) window.gtag('event', 'generate_lead', { form: 'mba_consultation' }); } catch (e) {} // GA4
@@ -629,7 +630,7 @@ var HEADLINES = {
   /* ---------- delivery: a lead is never lost ---------- */
   // Each lead gets a lead_id at submit and stays in localStorage until the server confirms it.
   // Sent to the database and the sheet together; 3 tries 1.5 s apart; 12 s timeout per try; 400 = rejected.
-  var PENDING = 'su_pending_leads';
+  var PENDING = NS + 'pending_leads';
   function pending() { return LS.get(PENDING) || {}; }
   function savePending(p) { LS.set(PENDING, p); }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -715,9 +716,9 @@ var HEADLINES = {
     $('err-send').hidden = true;
     var phone = normalizePhone(F.phone.value);
     // same phone = same lead_id
-    var byPhone = LS.get('su_lead_by_phone') || {};
+    var byPhone = LS.get(NS + 'lead_by_phone') || {};
     var leadId = byPhone[phone] || uuid();
-    byPhone[phone] = leadId; LS.set('su_lead_by_phone', byPhone); LS.set('su_last_lead', leadId);
+    byPhone[phone] = leadId; LS.set(NS + 'lead_by_phone', byPhone); LS.set(NS + 'last_lead', leadId);
     var c = ctx();
     var payload = {
       lead_id: leadId, page: CONFIG.PAGE,
