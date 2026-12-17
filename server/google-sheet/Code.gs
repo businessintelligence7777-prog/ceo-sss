@@ -5,7 +5,7 @@
  * The page sends each lead here directly (not through the database).
  */
 var PAGE = 'ig-mba-saudi';   // this sheet takes leads from this page only
-var SHEET_NAME = 'الطلبات';
+var SHEET_NAME = 'طلبات · ig-mba-saudi';
 var TZ = 'Africa/Cairo';
 var HEADERS = ['التاريخ والوقت', 'الاسم', 'الموبايل', 'واتساب', 'المسمى الوظيفي', 'سنوات الخبرة',
   'جه منين', 'الحملة', 'الإعلان', 'رقم الطلب', 'الحالة', 'المسؤول', 'ملاحظات'];
