@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>تقارير صفحات الهبوط</title>
+<style>
+:root{--navy:#1B3563;--gold:#C9A04D;--ink:#0D152A;--bg:#F4F6FA;--line:#E4E9F2;--muted:#52648A}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.6}
+header{background:var(--ink);color:#fff;padding:16px 24px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header h1{margin:0;font-size:20px}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+select,input,button{font:inherit;height:38px;border-radius:8px;border:1px solid var(--line);padding:0 10px}
+button{background:var(--gold);color:var(--ink);border:0;font-weight:700;cursor:pointer;padding:0 16px}
+main{max-width:1200px;margin:0 auto;padding:20px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+.tile{background:#fff;border-radius:12px;padding:14px 16px;border:1px solid var(--line)}
+.tile b{display:block;font-size:26px;color:var(--navy);font-variant-numeric:tabular-nums}
+.tile span{color:var(--muted);font-size:13px}
+section{background:#fff;border-radius:12px;border:1px solid var(--line);padding:16px;margin-bottom:20px}
+section h2{margin:0 0 12px;font-size:17px;color:var(--navy)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:start;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:13px}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.wrap{overflow-x:auto}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:4px}
+.card .who{font-weight:700}
+.card .meta{color:var(--muted);font-size:13px}
+.card a{align-self:flex-start;margin-top:6px;background:var(--navy);color:#fff;text-decoration:none;border-radius:999px;padding:4px 14px;font-size:13px}
+.bar{height:8px;background:var(--line);border-radius:4px;min-width:60px}
+.bar i{display:block;height:100%;background:var(--navy);border-radius:4px}
+#msg{color:#B3261E;margin:8px 0}
+.empty{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+<h1>تقارير صفحات الهبوط</h1>
+<form class="controls" id="f">
+<input id="pw" type="password" placeholder="كلمة السر" autocomplete="current-password" required>
+<select id="page"><option value="">كل الصفحات</option></select>
+<select id="days"><option value="1">النهارده</option><option value="7">آخر 7 أيام</option><option value="30" selected>آخر 30 يوم</option><option value="90">آخر 90 يوم</option></select>
+<button>اعرض</button>
+</form>
+</header>
+<main>
+<p id="msg"></p>
+<div class="tiles" id="tiles"></div>
+<section><h2>الطلبات</h2><div class="cards" id="leads"></div></section>
+<section><h2>المصادر</h2><div class="wrap" id="sources"></div></section>
+<section><h2>الأقسام (مين شاف أنهي قسم وقعد قد إيه)</h2><div class="wrap" id="sections"></div></section>
+<section><h2>اللي بدأوا الفورم وسابوه</h2><div class="wrap" id="abandon"></div></section>
+<section><h2>يوم بيوم (بتوقيت القاهرة)</h2><div class="wrap" id="daily"></div></section>
+</main>
+<script>
+var ENDPOINT = 'https://fnbwesooeaolqdnfmlzv.supabase.co/functions/v1/report';
+var EXP = { lt5: 'أقل من 5', '5-10': '5–10', '10-15': '10–15', gt15: 'أكثر من 15' };
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function n(x) { return Number(x || 0).toLocaleString('en-US'); }
+function table(rows, cols) {
+  if (!rows.length) return '<p class="empty">مفيش بيانات في الفترة دي.</p>';
+  return '<table><thead><tr>' + cols.map(function (c) { return '<th>' + c[1] + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    rows.map(function (r) { return '<tr>' + cols.map(function (c) { var v = c[2] ? c[2](r) : esc(r[c[0]]); return '<td' + (c[3] ? ' class="n"' : '') + '>' + v + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+}
+function groupSum(rows, key, fields) {
+  var m = {};
+  rows.forEach(function (r) {
+    var k = typeof key === 'function' ? key(r) : r[key];
+    var o = m[k] || (m[k] = { _k: k }); fields.forEach(function (f) { o[f] = (o[f] || 0) + Number(r[f] || 0); });
+  });
+  return Object.keys(m).map(function (k) { return m[k]; });
+}
+function render(d) {
+  var sel = $('page'), cur = sel.value;
+  sel.innerHTML = '<option value="">كل الصفحات</option>' + d.pages.map(function (p) { return '<option' + (p === cur ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('');
+  var t = groupSum(d.daily, function () { return 'all'; }, ['visitors', 'sessions', 'leads', 'form_starts', 'whatsapp_clicks', 'cta_clicks'])[0] || {};
+  var conv = t.sessions ? (100 * t.leads / t.sessions).toFixed(2) + '%' : '—';
+  $('tiles').innerHTML = [['الزوار', n(t.visitors)], ['الزيارات', n(t.sessions)], ['الطلبات', n(t.leads)], ['التحويل', conv],
+    ['بدأوا الفورم', n(t.form_starts)], ['ضغطوا واتساب', n(t.whatsapp_clicks)]]
+    .map(function (x) { return '<div class="tile"><span>' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('');
+  $('leads').innerHTML = d.leads.length ? d.leads.map(function (l) {
+    var extra = [l.job_title || l.current_position || l.specialty, EXP[l.experience] || l.experience].filter(Boolean).join(' · ');
+    return '<div class="card"><span class="who">' + esc(l.name) + '</span><span class="meta" dir="ltr" style="text-align:right">' + esc(l.phone) + '</span>' +
+      (extra ? '<span>' + esc(extra) + '</span>' : '') +
+      '<span class="meta">' + esc(l.created_cairo) + ' · ' + esc(l.source) + (l.utm_campaign ? ' · ' + esc(l.utm_campaign) : '') + (d.page ? '' : ' · ' + esc(l.page)) + '</span>' +
+      '<a href="' + esc(l.whatsapp_url) + '" target="_blank" rel="noopener">فتح واتساب</a></div>';
+  }).join('') : '<p class="empty">مفيش طلبات في الفترة دي.</p>';
+  var src = groupSum(d.sources, function (r) { return [r.source, r.medium, r.campaign].join('|'); }, ['sessions', 'visitors', 'leads'])
+    .sort(function (a, b) { return b.sessions - a.sessions; });
+  $('sources').innerHTML = table(src, [
+    ['_k', 'المصدر', function (r) { return esc(r._k.split('|')[0] || 'مباشر'); }],
+    ['_k', 'النوع', function (r) { return esc(r._k.split('|')[1]); }],
+    ['_k', 'الحملة', function (r) { return esc(r._k.split('|')[2]); }],
+    ['visitors', 'زوار', null, 1], ['sessions', 'زيارات', null, 1], ['leads', 'طلبات', null, 1],
+    ['', 'تحويل', function (r) { return r.sessions ? (100 * r.leads / r.sessions).toFixed(1) + '%' : '—'; }, 1]]);
+  var sec = groupSum(d.sections, 'section', ['sessions', 'total_seconds']).sort(function (a, b) { return b.sessions - a.sessions; });
+  var maxS = sec.reduce(function (m, r) { return Math.max(m, r.sessions); }, 0) || 1;
+  $('sections').innerHTML = table(sec, [
+    ['_k', 'القسم'], ['sessions', 'زيارات شافته', null, 1],
+    ['', '', function (r) { return '<div class="bar"><i style="width:' + Math.round(100 * r.sessions / maxS) + '%"></i></div>'; }],
+    ['', 'متوسط الوقت', function (r) { return r.sessions ? Math.round(r.total_seconds / r.sessions) + ' ث' : '—'; }, 1]]);
+  $('abandon').innerHTML = table(d.abandon, [
+    ['started_cairo', 'الوقت', null, 1], ['last_field', 'آخر خانة'], ['fields_filled', 'خانات اتملت', null, 1],
+    ['last_invalid', 'خانات غلط'], ['had_error', 'خطأ إرسال', function (r) { return r.had_error ? 'أيوه' : ''; }],
+    ['source', 'المصدر'], ['campaign', 'الحملة']].concat(d.page ? [] : [['page', 'الصفحة']]));
+  var daily = groupSum(d.daily, 'day', ['visitors', 'sessions', 'leads', 'form_starts', 'whatsapp_clicks']).sort(function (a, b) { return a._k < b._k ? 1 : -1; });
+  $('daily').innerHTML = table(daily, [['_k', 'اليوم', null, 1], ['visitors', 'زوار', null, 1], ['sessions', 'زيارات', null, 1],
+    ['form_starts', 'بدأوا الفورم', null, 1], ['leads', 'طلبات', null, 1], ['whatsapp_clicks', 'واتساب', null, 1]]);
+}
+$('f').addEventListener('submit', function (e) {
+  e.preventDefault(); $('msg').textContent = 'بيحمّل…';
+  fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: $('pw').value, page: $('page').value, days: Number($('days').value) }) })
+    .then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); })
+    .then(function (x) {
+      if (x[0] === 401) { $('msg').textContent = 'كلمة السر غلط.'; return; }
+      if (x[0] === 503) { $('msg').textContent = 'كلمة سر التقارير لسه ما اتحطتش في Supabase (REPORT_PASSWORD).'; return; }
+      if (!x[1].ok) { $('msg').textContent = 'حصل خطأ، جرّب تاني.'; return; }
+      $('msg').textContent = ''; render(x[1]);
+    }, function () { $('msg').textContent = 'مش قادر أوصل للسيرفر. اتأكد من النت.'; });
+});
+$('page').addEventListener('change', function () { if ($('pw').value) $('f').requestSubmit(); });
+$('days').addEventListener('change', function () { if ($('pw').value) $('f').requestSubmit(); });
+</script>
+</body>
+</html>
