@@ -4,6 +4,7 @@
  * Run setup() once, then Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
  * The page sends each lead here directly (not through the database).
  */
+var PAGE = 'ig-mba-saudi';   // this sheet takes leads from this page only
 var SHEET_NAME = 'الطلبات';
 var TZ = 'Africa/Cairo';
 var HEADERS = ['التاريخ والوقت', 'الاسم', 'الموبايل', 'واتساب', 'المسمى الوظيفي', 'سنوات الخبرة',
@@ -64,6 +65,7 @@ function doPost(e) {
     if (raw && raw.trim().charAt(0) === '{') b = JSON.parse(raw); else b = (e && e.parameter) || {};
   } catch (err) { b = (e && e.parameter) || {}; }
 
+  if (String(b.page || '') !== PAGE) return out_({ ok: false, rejected: true, error: 'wrong page for this sheet' });
   var name = safe_(b.name), phone = String(b.phone || '').replace(/[^\d+]/g, '');
   if (!name || !phone) return out_({ ok: false, rejected: true, error: 'name and phone are required' });
   var leadId = String(b.lead_id || '').toLowerCase();
@@ -105,4 +107,4 @@ function doPost(e) {
 }
 
 // Opening the Web app URL in a browser shows this: a quick way to check the deployment is public.
-function doGet() { return out_({ ok: true, sheet: SHEET_NAME }); }
+function doGet() { return out_({ ok: true, page: PAGE, sheet: SHEET_NAME }); }
