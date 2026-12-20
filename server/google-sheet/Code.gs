@@ -1,11 +1,12 @@
 /**
  * Innovation Gate · MBA Saudi landing page -> Google Sheet for sales.
- * Paste this whole file into Extensions > Apps Script of the ONE sheet the sales team uses.
+ * Paste this whole file into a NEW project at script.google.com (standalone, so it never clashes with other pages' scripts).
  * Run setup() once, then Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
  * The page sends each lead here directly (not through the database).
  */
 var PAGE = 'ig-mba-saudi';   // this sheet takes leads from this page only
 var SHEET_NAME = 'طلبات · ig-mba-saudi';
+var SPREADSHEET_ID = '12tkcedMWVVAyVlqfiA72F3VC1nLNbjKaO-DqMcZt4IE'; // standalone script: works even if the sheet already has another page's script
 var TZ = 'Africa/Cairo';
 var HEADERS = ['التاريخ والوقت', 'الاسم', 'الموبايل', 'واتساب', 'المسمى الوظيفي', 'سنوات الخبرة',
   'جه منين', 'الحملة', 'الإعلان', 'رقم الطلب', 'الحالة', 'المسؤول', 'ملاحظات'];
@@ -14,7 +15,7 @@ var STATUSES = ['جديد', 'اتكلمنا', 'ماردش', 'عرض متحدد',
 var EXPERIENCE = { lt5: 'أقل من 5', '5-10': '5–10', '10-15': '10–15', gt15: 'أكثر من 15' };
 
 function sheet_() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sh = ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
   if (sh.getLastRow() === 0) setupSheet_(sh);
   return sh;
