@@ -23,3 +23,13 @@
 - التاريخ نص بالشكل ده `yyyy-MM-dd · HH:mm` بتوقيت القاهرة.
 - نفس رقم الطلب ما بيتكتبش مرتين.
 - أي قيمة بتبتدي بـ = + - @ بتتكتب نص، مش معادلة.
+
+## الطريقة الحالية: Google Cloud (Service Account)
+
+الصفحة دلوقتي بتبعت للشيت عن طريق Edge Function اسمها `ig-mba-saudi-sheet`. الكود بتاعها في `server/supabase/functions/ig-mba-saudi-sheet/index.ts`.
+
+- **المفتاح:** متخزن في Supabase كـ secret اسمه `GOOGLE_SERVICE_ACCOUNT_JSON`، وهو ملف الـ JSON كامل. ما يتحطش في أي ملف في المشروع.
+- **حساب الخدمة:** `ceo-227@ceo-ig.iam.gserviceaccount.com`. لازم يكون واخد صلاحية Editor على الشيت.
+- **الأعمدة والقواعد:** نفس اللي في Apps Script. كل حاجة بتتكتب كنص (RAW)، وأي `lead_id` متكرر ما بيتكتبش تاني، وأي طلب من صفحة تانية بيترفض.
+- **للتأكد إنها شغالة:** افتح لينك الـ function في المتصفح. لو ظهر `configured: true` يبقى كله تمام.
+- **الاحتياطي:** لينك Apps Script لسه شغال، ومكتوب جنب `SHEET_URL` في الصفحة. لو احتجته، رجّعه مكان لينك الـ function.
