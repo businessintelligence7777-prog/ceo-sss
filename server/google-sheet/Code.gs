@@ -9,8 +9,8 @@ var SHEET_NAME = 'طلبات · ig-mba-saudi';
 var SPREADSHEET_ID = '12tkcedMWVVAyVlqfiA72F3VC1nLNbjKaO-DqMcZt4IE'; // standalone script: works even if the sheet already has another page's script
 var TZ = 'Africa/Cairo';
 var HEADERS = ['التاريخ والوقت', 'الاسم', 'الموبايل', 'واتساب', 'المسمى الوظيفي', 'سنوات الخبرة',
-  'جه منين', 'الحملة', 'الإعلان', 'رقم الطلب', 'الحالة', 'المسؤول', 'ملاحظات'];
-var COL = { date: 1, name: 2, phone: 3, wa: 4, job: 5, exp: 6, source: 7, campaign: 8, ad: 9, leadId: 10, status: 11, owner: 12, notes: 13 };
+  'جه منين', 'الحملة', 'الإعلان', 'رقم الطلب', 'الحالة', 'المسؤول', 'ملاحظات', 'الإيميل'];
+var COL = { date: 1, name: 2, phone: 3, wa: 4, job: 5, exp: 6, source: 7, campaign: 8, ad: 9, leadId: 10, status: 11, owner: 12, notes: 13, email: 14 };
 var STATUSES = ['جديد', 'اتكلمنا', 'ماردش', 'عرض متحدد', 'اتباع', 'مش مهتم'];
 var EXPERIENCE = { lt5: 'أقل من 5', '5-10': '5–10', '10-15': '10–15', gt15: 'أكثر من 15' };
 
@@ -95,6 +95,7 @@ function doPost(e) {
     row[COL.status - 1] = 'جديد';
     row[COL.owner - 1] = '';
     row[COL.notes - 1] = '';
+    row[COL.email - 1] = safe_(b.email);
     var r = last + 1;
     if (r > sh.getMaxRows()) { sh.insertRowsAfter(sh.getMaxRows(), 500); setupSheet_(sh); }
     sh.getRange(r, 1, 1, HEADERS.length).setNumberFormat('@').setValues([row]);

@@ -187,6 +187,12 @@ html{scroll-behavior:smooth}
 </div>
 
 <div style="display: flex; flex-direction: column; gap: 6px">
+<label for="f-email" style="font-size: 15px; font-weight: 500">البريد الإلكتروني <span style="font-weight: 400; color: #52648A">(اختياري)</span></label>
+<input id="f-email" name="email" type="email" inputmode="email" autocomplete="email" dir="ltr" placeholder="name@example.com" style="height: 50px; border-radius: 8px; border: 1.5px solid #52648A; padding: 0 14px; font-family: 'Montserrat', sans-serif; font-size: 16px; color: #0D152A; background: #FFFFFF; width: 100%; text-align: left">
+<p class="err" id="err-email" role="alert" hidden style="margin: 0; font-size: 14px; color: #B3261E">▲ تأكد من البريد الإلكتروني، أو اتركه فاضي.</p>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
 <label for="f-title" style="font-size: 15px; font-weight: 500">المسمى الوظيفي</label>
 <input id="f-title" name="job_title" type="text" autocomplete="organization-title" aria-required="true" style="height: 50px; border-radius: 8px; border: 1.5px solid #52648A; padding: 0 14px; font: inherit; font-size: 16px; color: #0D152A; background: #FFFFFF; width: 100%">
 <p class="err" id="err-job" role="alert" hidden style="margin: 0; font-size: 14px; color: #B3261E">▲ اكتب مسماك الوظيفي</p>
@@ -604,7 +610,7 @@ var HEADLINES = {
     if (d.charAt(0) === '0') d = d.slice(1);
     return /^5\d{8}$/.test(d) ? '+966' + d : null;
   }
-  var F = { name: $('f-name'), phone: $('f-phone'), job: $('f-title'), exp: $('f-exp'), consent: $('f-consent') };
+  var F = { name: $('f-name'), phone: $('f-phone'), email: $('f-email'), job: $('f-title'), exp: $('f-exp'), consent: $('f-consent') };
   function setErr(k, on) {
     $('err-' + k).hidden = !on;
     if (on) F[k].setAttribute('aria-invalid', 'true'); else F[k].removeAttribute('aria-invalid');
@@ -613,6 +619,8 @@ var HEADLINES = {
     var e = {};
     if (F.name.value.trim().length < 3) e.name = true;
     if (!normalizePhone(F.phone.value)) e.phone = true;
+    var em = F.email.value.trim();
+    if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) e.email = true;   // optional: checked only when filled
     if (F.job.value.trim().length < 2) e.job = true;
     if (!F.exp.value) e.exp = true;
     if (!F.consent.checked) e.consent = true;
@@ -728,7 +736,7 @@ var HEADLINES = {
 
   form.addEventListener('submit', function (ev) {
     ev.preventDefault();
-    var e = validate(), order = ['name', 'phone', 'job', 'exp', 'consent'];
+    var e = validate(), order = ['name', 'phone', 'email', 'job', 'exp', 'consent'];
     order.forEach(function (k) { setErr(k, !!e[k]); });
     var first = order.filter(function (k) { return e[k]; })[0];
     if (first) { track('form_invalid', order.filter(function (k) { return e[k]; }).join(',')); F[first].focus(); return; }
@@ -742,6 +750,7 @@ var HEADLINES = {
     var payload = {
       lead_id: leadId, page: CONFIG.PAGE,
       name: F.name.value.trim(), phone: phone, country_code: '+966',
+      email: F.email.value.trim().slice(0, 200),
       job_title: F.job.value.trim(), experience: F.exp.value, consent: true,
       visitor_id: c.visitor_id, session_id: c.session_id, visit_no: c.visit_no,
       click_id: c.click_id, page_referrer: c.referrer,

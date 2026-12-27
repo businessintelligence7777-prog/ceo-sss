@@ -7,7 +7,7 @@ const SPREADSHEET_ID = '12tkcedMWVVAyVlqfiA72F3VC1nLNbjKaO-DqMcZt4IE';
 const SHEET = 'طلبات · ig-mba-saudi';
 const TZ = 'Africa/Cairo';
 const HEADERS = ['التاريخ والوقت', 'الاسم', 'الموبايل', 'واتساب', 'المسمى الوظيفي', 'سنوات الخبرة',
-  'جه منين', 'الحملة', 'الإعلان', 'رقم الطلب', 'الحالة', 'المسؤول', 'ملاحظات'];
+  'جه منين', 'الحملة', 'الإعلان', 'رقم الطلب', 'الحالة', 'المسؤول', 'ملاحظات', 'الإيميل'];
 const EXPERIENCE: Record<string, string> = { lt5: 'أقل من 5', '5-10': '5–10', '10-15': '10–15', gt15: 'أكثر من 15' };
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -38,6 +38,7 @@ const b64url = (b: Uint8Array | string) => {
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 };
 let cached: { token: string; exp: number } | null = null;
+let emailHeaderOk = false;
 async function accessToken(key: Key): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   if (cached && cached.exp - 60 > now) return cached.token;
@@ -128,16 +129,24 @@ Deno.serve(async (req) => {
     let ids = await sheets(token, '/values/' + range('J2:J'));
     if (ids.status === 400) {
       await sheets(token, ':batchUpdate', { method: 'POST', body: JSON.stringify({ requests: [{ addSheet: { properties: { title: SHEET, rightToLeft: true, gridProperties: { frozenRowCount: 1 } } } }] }) });
-      await sheets(token, '/values/' + range('A1:M1') + '?valueInputOption=RAW', { method: 'PUT', body: JSON.stringify({ values: [HEADERS] }) });
+      await sheets(token, '/values/' + range('A1:N1') + '?valueInputOption=RAW', { method: 'PUT', body: JSON.stringify({ values: [HEADERS] }) });
       ids = await sheets(token, '/values/' + range('J2:J'));
     }
     if (ids.status !== 200) return json({ ok: false, error: 'sheet read failed', status: ids.status, detail: ids.body?.error?.message }, 502);
+    // email column (N) was added later: write its header once if the tab has none
+    if (!emailHeaderOk) {
+      const h = await sheets(token, '/values/' + range('N1'));
+      if (h.status === 200 && !(h.body.values && h.body.values[0] && h.body.values[0][0])) {
+        await sheets(token, '/values/' + range('N1') + '?valueInputOption=RAW', { method: 'PUT', body: JSON.stringify({ values: [['الإيميل']] }) });
+      }
+      if (h.status === 200) emailHeaderOk = true;
+    }
     const seen = ((ids.body.values || []) as string[][]).some((r) => (r[0] || '').toLowerCase() === leadId);
     if (seen) return json({ ok: true, lead_id: leadId, duplicate: true });
 
     const row = [cairoNow(), name, localPhone(phone), '', clean(b.job_title), EXPERIENCE[b.experience] || clean(b.experience),
-      clean(source(b)), clean(b.utm_campaign), clean(b.utm_content), leadId, 'جديد', '', ''];
-    const add = await sheets(token, '/values/' + range('A:M') + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',
+      clean(source(b)), clean(b.utm_campaign), clean(b.utm_content), leadId, 'جديد', '', '', clean(b.email).slice(0, 200)];
+    const add = await sheets(token, '/values/' + range('A:N') + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',
       { method: 'POST', body: JSON.stringify({ values: [row] }) });
     if (add.status !== 200) return json({ ok: false, error: 'sheet write failed', status: add.status, detail: add.body?.error?.message }, 502);
     // WhatsApp cell: plain text with a link (no formula, so no locale issues)
