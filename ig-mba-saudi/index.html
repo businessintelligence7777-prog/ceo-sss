@@ -415,7 +415,8 @@ var CONFIG = {
   LEAD_ENDPOINT: 'https://fnbwesooeaolqdnfmlzv.supabase.co/functions/v1/lead',   // database (Supabase Edge Function)
   SHEET_URL: 'https://fnbwesooeaolqdnfmlzv.supabase.co/functions/v1/ig-mba-saudi-sheet', // Google Cloud service account. Backup (Apps Script): https://script.google.com/macros/s/AKfycbwQ8ZVhzL08CLVopa_A4ohy4TSpRbnzIYcT2w_uGxhWsQyUgf5BlSh-BMupTpG_1Zhd/exec
   TRACK_ENDPOINT: 'https://fnbwesooeaolqdnfmlzv.supabase.co/functions/v1/track', // behaviour events
-  PAGE: 'ig-mba-saudi',     // page name in the database and the reports
+  PAGE: 'ig-mba-saudi',
+  THANK_YOU_URL: 'thank-you/', // after a successful submit (relative to this page). Empty = stay on the in-page thank-you message.     // page name in the database and the reports
   WHATSAPP_NUMBER: '',      // [TODO IG] digits only, with country code, e.g. 9665XXXXXXXX
   PRIVACY_URL: '',          // [TODO IG] privacy policy URL
   WHATSAPP_TEXT: 'السلام عليكم، أبغى أعرف المسارات المتاحة لتطوير القياديين.'
@@ -643,6 +644,17 @@ var HEADLINES = {
     trackLead(leadId);
     form.hidden = true; $('m-bar').hidden = true;
     var t = $('thanks'); t.hidden = false; t.focus();
+    // Thank-you page: go there once the lead reached both the database and the sheet (max 6 s),
+    // and never before 1 s, so the ad pixels and Tag Manager have time to send the Lead event.
+    if (CONFIG.THANK_YOU_URL) {
+      var base = location.pathname.replace(/index\.html$/, '');
+      if (base.slice(-1) !== '/') base += '/';
+      var target = /^(https?:)?\//.test(CONFIG.THANK_YOU_URL) ? CONFIG.THANK_YOU_URL : base + CONFIG.THANK_YOU_URL;
+      Promise.all([wait(1000), Promise.race([finishedAll[leadId] || Promise.resolve(), wait(6000)])]).then(function () {
+        flushEvents(true);
+        location.href = target;
+      });
+    }
   }
 
   /* ---------- delivery: a lead is never lost ---------- */
@@ -651,6 +663,7 @@ var HEADLINES = {
   var PENDING = NS + 'pending_leads';
   function pending() { return LS.get(PENDING) || {}; }
   function savePending(p) { LS.set(PENDING, p); }
+  var finishedAll = {};   // leadId -> promise that settles when both targets are done
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function postOnce(target, payload) {
     var ctrl = window.AbortController ? new AbortController() : null;
@@ -708,6 +721,7 @@ var HEADLINES = {
       var cur = pending()[leadId];
       return !cur || cur.db === 'ok' || cur.sheet === 'ok';
     });
+    finishedAll[leadId] = finished;
     inFlight[leadId] = Promise.race([firstOk, finished]);
     finished.then(function () { delete inFlight[leadId]; });
     return inFlight[leadId];
