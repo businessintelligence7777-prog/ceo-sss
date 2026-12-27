@@ -96,6 +96,15 @@ function cairoNow() {
   return `${p.year}-${p.month}-${p.day} · ${p.hour === '24' ? '00' : p.hour}:${p.minute}`;
 }
 
+// WhatsApp cell (D): plain text with a link (no formula, so no locale issues)
+async function waCell(token: string, sheetId: number, rowNo: number, phone: string) {
+  await sheets(token, ':batchUpdate', { method: 'POST', body: JSON.stringify({ requests: [{ updateCells: {
+    range: { sheetId, startRowIndex: rowNo - 1, endRowIndex: rowNo, startColumnIndex: 3, endColumnIndex: 4 },
+    rows: [{ values: [{ userEnteredValue: { stringValue: 'فتح واتساب' }, textFormatRuns: [{ startIndex: 0, format: { link: { uri: waLink(phone) } } }] }] }],
+    fields: 'userEnteredValue,textFormatRuns',
+  } }] }) });
+}
+
 async function readBody(req: Request): Promise<Record<string, string>> {
   const ct = req.headers.get('content-type') || '';
   if (ct.includes('multipart/form-data')) {
@@ -146,22 +155,19 @@ Deno.serve(async (req) => {
 
     const row = [cairoNow(), name, localPhone(phone), '', clean(b.job_title), EXPERIENCE[b.experience] || clean(b.experience),
       clean(source(b)), clean(b.utm_campaign), clean(b.utm_content), leadId, 'جديد', '', '', clean(b.email).slice(0, 200)];
-    const add = await sheets(token, '/values/' + range('A:N') + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',
-      { method: 'POST', body: JSON.stringify({ values: [row] }) });
-    if (add.status !== 200) return json({ ok: false, error: 'sheet write failed', status: add.status, detail: add.body?.error?.message }, 502);
-    // WhatsApp cell: plain text with a link (no formula, so no locale issues)
-    const rowNo = Number(String(add.body.updates?.updatedRange || '').match(/![A-Z]+(\d+)/)?.[1] || 0);
-    if (rowNo) {
-      const meta = await sheets(token, '?fields=sheets.properties(sheetId,title)');
-      const sheetId = (meta.body.sheets || []).map((x: any) => x.properties).find((x: any) => x.title === SHEET)?.sheetId;
-      if (sheetId !== undefined) {
-        await sheets(token, ':batchUpdate', { method: 'POST', body: JSON.stringify({ requests: [{ updateCells: {
-          range: { sheetId, startRowIndex: rowNo - 1, endRowIndex: rowNo, startColumnIndex: 3, endColumnIndex: 4 },
-          rows: [{ values: [{ userEnteredValue: { stringValue: 'فتح واتساب' }, textFormatRuns: [{ startIndex: 0, format: { link: { uri: waLink(phone) } } }] }] }],
-          fields: 'userEnteredValue,textFormatRuns',
-        } }] }) });
-      }
+    // Next row = after the last row that has anything in A:AA (never writes over an existing row).
+    // Written at an exact A:N range: no "append", whose table detection once drifted to column N.
+    const colA = await sheets(token, '/values/' + range('A1:AA'));
+    const rowNo = ((colA.body.values || []) as string[][]).length + 1;
+    const meta = await sheets(token, '?fields=sheets.properties(sheetId,title,gridProperties)');
+    const props = (meta.body.sheets || []).map((x: any) => x.properties).find((x: any) => x.title === SHEET);
+    if (props && rowNo > (props.gridProperties?.rowCount || 0)) {
+      await sheets(token, ':batchUpdate', { method: 'POST', body: JSON.stringify({ requests: [{ appendDimension: { sheetId: props.sheetId, dimension: 'ROWS', length: 500 } }] }) });
     }
+    const add = await sheets(token, '/values/' + range('A' + rowNo + ':N' + rowNo) + '?valueInputOption=RAW',
+      { method: 'PUT', body: JSON.stringify({ values: [row] }) });
+    if (add.status !== 200) return json({ ok: false, error: 'sheet write failed', status: add.status, detail: add.body?.error?.message }, 502);
+    if (props) await waCell(token, props.sheetId, rowNo, phone);
     return json({ ok: true, lead_id: leadId, duplicate: false });
   } catch (e) {
     return json({ ok: false, error: String((e as Error).message || e) }, 502);
